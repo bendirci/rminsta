@@ -1,2 +1,2 @@
 # rminsta
-Automated userscript to unsend Instagram DMs
+Browser userscript that automates unsending your own Instagram DMs (English/German UI)
