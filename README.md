@@ -19,7 +19,7 @@ It does **not** send messages, scrape conversations, or interact with any accoun
 1. Open Instagram in a desktop browser and log in.
 2. Open the DM conversation you want to work with.
 3. Open DevTools (`F12` or `Ctrl+Shift+I`) → **Console**.
-4. Paste the entire contents of `rminsta.js` and press Enter.
+4. Paste the entire contents of `rminsta.js` [View rminsta.js](rminsta.js) and press Enter.
 5. The control panel appears. Configure:
    - **Max messages** — `0` for unlimited, or a small number (e.g. `1`–`5`) to test.
    - **Min delay (s)** / **Max delay (s)** — both must be ≥ 1, max ≥ min.
