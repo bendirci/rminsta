@@ -1,5 +1,5 @@
 // Browser userscript that automates unsending your own Instagram DMs (English/German UI)
-// To run paste this script into your brwosers console
+// To run, paste this script into your browser's console
 
 
 (async () => {
