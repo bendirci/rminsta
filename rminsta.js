@@ -48,14 +48,21 @@
 
   // Random delay before attempting each message.
   const pause = async () => {
-    let remaining =
-      CONFIG.minDelay + Math.random() * (CONFIG.maxDelay - CONFIG.minDelay);
+    let min, max, remaining;
 
-    log(`Waiting ${(remaining / 1000).toFixed(1)}s`);
-
-    while (remaining > 0 && !stop) {
+    while (!stop) {
       await waitIfPaused();
       if (stop) return;
+
+      // Pick a delay at the start, and again if min or max changed
+      if (min !== CONFIG.minDelay || max !== CONFIG.maxDelay) {
+        min = CONFIG.minDelay;
+        max = CONFIG.maxDelay;
+        remaining = min + Math.random() * (max - min);
+        log(`Waiting ${(remaining / 1000).toFixed(1)}s`);
+      }
+
+      if (remaining <= 0) break;
 
       status.textContent = `Next in ${Math.ceil(remaining / 1000)}s`;
 
@@ -370,9 +377,34 @@
     paused = false;
   };
 
+    function applySettings() {
+    const min = Number(inMin.value);
+    const max = Number(inMax.value);
+    const n = Math.floor(Number(inCount.value));
+
+    if (!(min >= 1) || !(max >= min)) {
+      say('Min must be 1s or more, max at least min.');
+      return false;
+    }
+    if (inCount.value === '' || !(n >= 0)) {
+      say('Max messages: enter 0 (unlimited) or more.');
+      return false;
+    }
+
+    Object.assign(CONFIG, {
+      minDelay: min * 1000,
+      maxDelay: max * 1000,
+      maxUnsends: n || Infinity,
+    });
+    return true;
+  }
+
+  [inCount, inMin, inMax].forEach((input) =>
+    input.addEventListener('change', applySettings)
+  );
   startBtn.onclick = async () => {
     if (running) {
-      if (paused) {
+      if (paused && applySettings()) {
         paused = false;
         updateControls();
         say('Resumed.');
@@ -380,23 +412,10 @@
       return;
     }
 
-    const min = Number(inMin.value);
-    const max = Number(inMax.value);
-    const n = Math.floor(Number(inCount.value));
     const username = detectUsername();
-
     if (!username) return say('Could not detect your username. Is the left sidebar visible?');
-    if (!(min >= 1) || !(max >= min)) return say('Min must be 1s or more, max at least min.');
-    if (inCount.value === '' || !(n >= 0)) {
-      return say('Max messages: enter 0 (unlimited) or more.');
-    }
-
-    Object.assign(CONFIG, {
-      username,
-      minDelay: min * 1000,
-      maxDelay: max * 1000,
-      maxUnsends: n || Infinity,
-    });
+    if (!applySettings()) return;
+    CONFIG.username = username;
 
     running = true;
     stop = false;
