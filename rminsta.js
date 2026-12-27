@@ -9,7 +9,8 @@
     minDelay: 4000,     // ms
     maxDelay: 9000,
     maxEmptyScrolls: 15,
-  };
+    turbo: false,       // true = no delays
+    };
 
   const UNSEND = /^(unsend|senden rückgängig machen|nicht (mehr )?senden|zurückrufen|zurücknehmen|senden zurücknehmen)$/i;
 
@@ -46,11 +47,28 @@
     return !stop;
   }
 
+  // Normal mode: wait the full time. Turbo mode: continue as soon as the page
+  // is ready, and use the time only as an upper limit.
+  async function waitFor(ready, ms) {
+    if (!CONFIG.turbo) return responsiveWait(ms);
+
+    let remaining = ms;
+
+    do {
+      await waitIfPaused();
+      const started = Date.now();
+      await sleep(0); // let the page react
+      if (ready()) break;
+      remaining -= Date.now() - started;
+    } while (remaining > 0 && !stop);
+
+    return !stop;
+  }
   // Random delay before attempting each message.
   const pause = async () => {
     let min, max, remaining;
 
-    while (!stop) {
+     while (!stop && !CONFIG.turbo) {
       await waitIfPaused();
       if (stop) return;
 
@@ -74,7 +92,7 @@
       }
     }
 
-    if (!stop) {
+    if (!stop && !CONFIG.turbo) {
       status.textContent = 'Next in 0s';
       await sleep(150);
     }
@@ -136,8 +154,10 @@
     .map((el) => el.textContent.trim())
     .filter(Boolean);
 
-  async function findUnsend(root = document, tries = 10) {
-    for (let i = 0; i < tries; i++) {
+  async function findUnsend(root = document, timeout = 2000) {
+    const end = Date.now() + timeout;
+
+    do {
       await waitIfPaused();
       if (stop) return null;
 
@@ -149,8 +169,8 @@
         );
 
       if (hit) return hit.closest('[role="button"], [role="menuitem"], button') || hit;
-      await responsiveWait(200);
-    }
+      await responsiveWait(CONFIG.turbo ? 10 : 200);
+    } while (Date.now() < end);
 
     return null;
   }
@@ -168,13 +188,12 @@
     if (stop) return false;
 
     icon.scrollIntoView({ block: 'center' });
-    if (!(await responsiveWait(400))) return false;
-
+    if (!(await waitFor(() => true, 400))) return false;
     await waitIfPaused();
     if (stop) return false;
 
     hover(icon);
-    if (!(await responsiveWait(300))) return false;
+    if (!(await waitFor(() => true, 300))) return false;
 
     await waitIfPaused();
     if (stop) return false;
@@ -193,14 +212,15 @@
     if (stop) return false;
 
     item.click();
-    if (!(await responsiveWait(900))) return false;
+    if (!(await waitFor(() => !item.isConnected && document.querySelector('[role="dialog"]'), 900))) return false;
 
     await waitIfPaused();
     if (stop) return false;
 
+    let confirm = null;
     const dialog = document.querySelector('[role="dialog"]');
     if (dialog) {
-      const confirm = await findUnsend(dialog);
+      confirm = await findUnsend(dialog);
       if (!confirm) {
         if (!stop) warn(`No confirm button. Dialog shows: ${JSON.stringify(texts())}`);
         escape();
@@ -213,7 +233,7 @@
       confirm.click();
     }
 
-    if (!(await responsiveWait(800))) return false;
+    if (!(await waitFor(() => !confirm?.isConnected, 800))) return false;
     return true;
   }
 
@@ -301,6 +321,33 @@
   const inMin = field('Min delay (s)', CONFIG.minDelay / 1000);
   const inMax = field('Max delay (s)', CONFIG.maxDelay / 1000);
 
+  const turboRow = make(
+    'label',
+    'display:flex;justify-content:space-between;align-items:center;margin:6px 0;cursor:pointer',
+    'Turbo'
+  );
+  const inTurbo = make('input');
+  inTurbo.type = 'checkbox';
+  inTurbo.checked = CONFIG.turbo;
+
+  // Grey out the delay fields while turbo mode is on
+  const showDelayState = () => {
+    for (const input of [inMin, inMax]) {
+      input.disabled = inTurbo.checked;
+      input.parentElement.style.opacity = inTurbo.checked ? '0.4' : '1';
+    }
+  };
+  showDelayState();
+
+  inTurbo.addEventListener('change', () => {
+    CONFIG.turbo = inTurbo.checked;
+    showDelayState();
+  });
+  turboRow.append(
+    make('small', 'color:#ffb340;margin:0 auto 0 8px', '⚠ risky: may get you blocked'),
+    inTurbo
+  );
+  panel.append(turboRow);
   const buttons = make('div', 'display:flex;gap:6px;margin-top:10px');
 
   const button = (text, color) => {
@@ -474,8 +521,7 @@
       if (!msg) {
         empty++;
         box?.scrollBy(0, -box.clientHeight * 0.8);
-        await responsiveWait(1500);
-        continue;
+        await waitFor(() => ownButtons().some((el) => !tried.has(el)), 1500);        continue;
       }
 
       empty = 0;
